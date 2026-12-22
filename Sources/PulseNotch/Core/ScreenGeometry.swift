@@ -52,10 +52,18 @@ struct ScreenGeometry: Equatable {
         )
     }
 
+    /// Always keeps left and right wings symmetric around the physical camera notch
+    /// so neither album art nor equalizer bars ever slide underneath the hardware cutout.
     func collapsedWidth(showingLeftEar: Bool, showingRightEar: Bool) -> CGFloat {
-        let left = showingLeftEar ? NotchMetrics.earHorizontalPadding : 14
-        let right = showingRightEar ? NotchMetrics.earHorizontalPadding : 14
-        return notchWidth + left + right
+        let wing = collapsedWingWidth(showingLeftEar: showingLeftEar, showingRightEar: showingRightEar)
+        return notchWidth + 10 + wing * 2
+    }
+
+    func collapsedWingWidth(showingLeftEar: Bool, showingRightEar: Bool) -> CGFloat {
+        if showingLeftEar || showingRightEar {
+            return NotchMetrics.earHorizontalPadding
+        }
+        return 16
     }
 }
 

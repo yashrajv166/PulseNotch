@@ -16,6 +16,7 @@ struct PulseNotchApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var windowController: NotchWindowController?
+    private var lockController: LockScreenController?
 
     let state = NotchState()
     let media = MediaService()
@@ -42,9 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         controller.show()
         windowController = controller
+
+        lockController = LockScreenController(media: media, state: state)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        lockController?.tearDown()
         windowController?.tearDown()
     }
 
@@ -72,6 +76,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pinItem = NSMenuItem(title: pinTitle, action: #selector(togglePin), keyEquivalent: "")
         pinItem.target = self
         menu.addItem(pinItem)
+
+        let lockTitle = (lockController?.isVisible == true) ? "Hide Lock Style Player" : "Lock Style Music Player"
+        let lockItem = NSMenuItem(title: lockTitle, action: #selector(toggleLockPlayer), keyEquivalent: "")
+        lockItem.target = self
+        menu.addItem(lockItem)
 
         menu.addItem(.separator())
 
@@ -115,6 +124,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func togglePin() {
         state.togglePin()
+    }
+
+    @objc private func toggleLockPlayer() {
+        lockController?.toggle()
     }
 
     @objc private func selectTab(_ sender: NSMenuItem) {

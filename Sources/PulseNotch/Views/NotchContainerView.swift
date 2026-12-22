@@ -12,12 +12,27 @@ struct NotchContainerView: View {
 
     @Namespace private var tabNamespace
 
-    private var showLeftEar: Bool {
+    private var hasMediaActivity: Bool {
         media.isPlaying || !media.trackTitle.isEmpty
     }
 
-    private var showRightEar: Bool {
+    private var hasRightStatus: Bool {
         timer.isRunning || calendar.nextEventCountdownShort != nil
+    }
+
+    private var showLeftEar: Bool {
+        hasMediaActivity
+    }
+
+    private var showRightEar: Bool {
+        hasRightStatus || media.isPlaying
+    }
+
+    private var wingWidth: CGFloat {
+        state.geometry.collapsedWingWidth(
+            showingLeftEar: showLeftEar,
+            showingRightEar: showRightEar
+        )
     }
 
     private var collapsedWidth: CGFloat {
@@ -71,38 +86,43 @@ struct NotchContainerView: View {
                 ZStack(alignment: .top) {
                     Color.black
 
-                    if state.isExpanded {
-                        RadialGradient(
-                            colors: [
-                                activeGlowColor.opacity(0.24),
-                                activeGlowColor.opacity(0.06),
-                                Color.clear
-                            ],
-                            center: UnitPoint(x: 0.5, y: 0.08),
-                            startRadius: 12,
-                            endRadius: 310
-                        )
-                        .allowsHitTesting(false)
-                        .animation(.easeInOut(duration: 0.45), value: activeGlowColor)
-                        .transition(.opacity)
-                    }
+                    RadialGradient(
+                        colors: [
+                            activeGlowColor.opacity(state.contentVisible ? 0.24 : 0),
+                            activeGlowColor.opacity(state.contentVisible ? 0.06 : 0),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.5, y: 0.08),
+                        startRadius: 12,
+                        endRadius: 310
+                    )
+                    .allowsHitTesting(false)
+                    .animation(.easeInOut(duration: 0.35), value: activeGlowColor)
                 }
                 .drawingGroup()
 
-                // Fixed-size aperture content prevents text squeezing & jump during spring expand
-                if state.isExpanded {
-                    expandedContent
-                        .frame(
-                            width: NotchMetrics.expandedWidth,
-                            height: NotchMetrics.expandedHeight,
-                            alignment: .top
-                        )
-                        .transition(.opacity.combined(with: .offset(y: -8)))
-                } else {
-                    collapsedContent
-                        .frame(width: collapsedWidth, height: state.geometry.notchHeight)
-                        .transition(.opacity)
-                }
+                // Keep both layers mounted for buttery-smooth asymmetric open/close (zero unmount pop)
+                collapsedContent
+                    .frame(width: collapsedWidth, height: state.geometry.notchHeight)
+                    .opacity(state.isExpanded ? 0 : 1)
+                    .animation(
+                        state.isExpanded
+                            ? .easeOut(duration: 0.08)
+                            : .easeIn(duration: 0.16).delay(0.14),
+                        value: state.isExpanded
+                    )
+                    .allowsHitTesting(!state.isExpanded)
+
+                expandedContent
+                    .frame(
+                        width: NotchMetrics.expandedWidth,
+                        height: NotchMetrics.expandedHeight,
+                        alignment: .top
+                    )
+                    .opacity(state.contentVisible ? 1 : 0)
+                    .scaleEffect(state.contentVisible ? 1.0 : 0.955, anchor: .top)
+                    .offset(y: state.contentVisible ? 0 : -6)
+                    .allowsHitTesting(state.isExpanded)
             }
             .frame(width: islandWidth, height: islandHeight, alignment: .top)
             .clipShape(currentShape)
@@ -117,7 +137,7 @@ struct NotchContainerView: View {
                     .allowsHitTesting(false)
             )
             .shadow(
-                color: .black.opacity(state.isExpanded ? 0.55 : 0),
+                color: .black.opacity(state.isExpanded ? 0.52 : 0),
                 radius: state.isExpanded ? 18 : 0,
                 y: state.isExpanded ? 10 : 0
             )
@@ -137,27 +157,32 @@ struct NotchContainerView: View {
         .preferredColorScheme(.dark)
     }
 
-    // MARK: - Collapsed notch with live wings
+    // MARK: - Collapsed notch with symmetric live wings (never hidden behind camera cutout!)
 
     private var collapsedContent: some View {
         HStack(spacing: 0) {
-            // Left wing (outside hardware notch)
+            // Left wing: album artwork (plus compact equalizer if right wing is busy with timer/meeting)
             HStack(spacing: 5) {
-                if showLeftEar {
+                if hasMediaActivity {
                     MiniArtworkDot(image: media.artwork)
-                    if media.isPlaying {
-                        EqualizerBars(isPlaying: true, color: media.artworkAccent ?? NotchTab.music.accent)
-                            .frame(width: 12, height: 11)
+                    if media.isPlaying && hasRightStatus {
+                        EqualizerBars(
+                            isPlaying: true,
+                            color: media.artworkAccent ?? NotchTab.music.accent,
+                            barCount: 3,
+                            barHeight: 11
+                        )
+                        .frame(width: 11, height: 11)
                     }
                 }
             }
-            .frame(width: showLeftEar ? NotchMetrics.earHorizontalPadding : 14, alignment: .leading)
-            .padding(.leading, showLeftEar ? 14 : 0)
+            .frame(width: wingWidth, alignment: .center)
 
-            // Hardware camera notch spacer
-            Spacer(minLength: max(120, state.geometry.notchWidth - 20))
+            // Center cutout strictly aligned to physical hardware camera notch
+            Color.clear
+                .frame(width: state.geometry.notchWidth + 10)
 
-            // Right wing (outside hardware notch)
+            // Right wing: live music waveform lines (just like iPhone Dynamic Island!) OR timer / meeting badge
             HStack(spacing: 4) {
                 if timer.isRunning {
                     Image(systemName: "timer")
@@ -166,6 +191,21 @@ struct NotchContainerView: View {
                     Text(timer.compactRemaining)
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(NotchTab.timer.accent)
+                } else if let countdown = calendar.nextEventCountdownShort, !media.isPlaying {
+                    Circle()
+                        .fill(countdown == "LIVE" ? Color.red : NotchTab.calendar.accent)
+                        .frame(width: 5, height: 5)
+                    Text(countdown)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.92))
+                } else if media.isPlaying {
+                    EqualizerBars(
+                        isPlaying: true,
+                        color: media.artworkAccent ?? NotchTab.music.accent,
+                        barCount: 4,
+                        barHeight: 14
+                    )
+                    .frame(width: 18, height: 14)
                 } else if let countdown = calendar.nextEventCountdownShort {
                     Circle()
                         .fill(countdown == "LIVE" ? Color.red : NotchTab.calendar.accent)
@@ -175,8 +215,7 @@ struct NotchContainerView: View {
                         .foregroundStyle(.white.opacity(0.92))
                 }
             }
-            .frame(width: showRightEar ? NotchMetrics.earHorizontalPadding : 14, alignment: .trailing)
-            .padding(.trailing, showRightEar ? 14 : 0)
+            .frame(width: wingWidth, alignment: .center)
         }
         .frame(height: state.geometry.notchHeight)
         .contentShape(Rectangle())
@@ -200,8 +239,13 @@ struct NotchContainerView: View {
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.88))
                     if media.isPlaying {
-                        EqualizerBars(isPlaying: true, color: media.artworkAccent ?? NotchTab.music.accent)
-                            .frame(width: 12, height: 10)
+                        EqualizerBars(
+                            isPlaying: true,
+                            color: media.artworkAccent ?? NotchTab.music.accent,
+                            barCount: 4,
+                            barHeight: 11
+                        )
+                        .frame(width: 16, height: 11)
                     }
                     Spacer(minLength: 0)
                 }
@@ -346,17 +390,17 @@ private struct MiniArtworkDot: View {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(width: 18, height: 18)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .frame(width: 19, height: 19)
+                .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
         } else {
             ZStack {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(NotchTab.music.accent.opacity(0.28))
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .fill(NotchTab.music.accent.opacity(0.30))
                 Image(systemName: "music.note")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(NotchTab.music.accent)
             }
-            .frame(width: 18, height: 18)
+            .frame(width: 19, height: 19)
         }
     }
 }
@@ -364,17 +408,21 @@ private struct MiniArtworkDot: View {
 struct EqualizerBars: View {
     let isPlaying: Bool
     let color: Color
+    var barCount: Int = 4
+    var barHeight: CGFloat = 13
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.08, paused: !isPlaying)) { context in
+        TimelineView(.animation(minimumInterval: 0.06, paused: !isPlaying)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(0..<3, id: \.self) { index in
-                    let wave = sin(time * (5.2 + Double(index) * 1.4) + Double(index) * 1.9)
-                    let factor = isPlaying ? (0.30 + 0.70 * (wave * 0.5 + 0.5)) : 0.25
-                    RoundedRectangle(cornerRadius: 1)
+            HStack(alignment: .center, spacing: 2) {
+                ForEach(0..<barCount, id: \.self) { index in
+                    let speed = 5.4 + Double(index % 3) * 1.65
+                    let offset = Double(index) * 1.7
+                    let wave = sin(time * speed + offset)
+                    let factor = isPlaying ? (0.28 + 0.72 * (wave * 0.5 + 0.5)) : 0.24
+                    Capsule()
                         .fill(color)
-                        .frame(width: 2.5, height: max(3, CGFloat(factor) * 11))
+                        .frame(width: 2.5, height: max(3, CGFloat(factor) * barHeight))
                 }
             }
         }

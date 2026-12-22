@@ -165,7 +165,7 @@ final class NotchWindowController {
             return CGSize(width: NotchMetrics.expandedWidth, height: NotchMetrics.expandedHeight)
         }
         let showLeft = media.isPlaying || !media.trackTitle.isEmpty
-        let showRight = timer.isRunning || calendar.nextEventCountdownShort != nil
+        let showRight = timer.isRunning || calendar.nextEventCountdownShort != nil || media.isPlaying
         let width = state.geometry.collapsedWidth(
             showingLeftEar: showLeft,
             showingRightEar: showRight

@@ -4,6 +4,9 @@ import AppKit
 @MainActor
 final class NotchState: ObservableObject {
     @Published var isExpanded: Bool = false
+    /// Drives expanded inner content fade/scale independently from the shell frame
+    /// so closing fades content out cleanly BEFORE the black island glides shut.
+    @Published var contentVisible: Bool = false
     @Published var isPinned: Bool = false
     @Published var isDragTargeted: Bool = false
     @Published var activeTab: NotchTab = .music
@@ -11,6 +14,7 @@ final class NotchState: ObservableObject {
     @Published var selectedDisplayID: CGDirectDisplayID?
 
     private var hoverWorkItem: DispatchWorkItem?
+    private var transitionWorkItem: DispatchWorkItem?
     private var lastDesiredExpanded: Bool = false
 
     init() {
@@ -49,24 +53,61 @@ final class NotchState: ObservableObject {
 
     func expand(tab: NotchTab? = nil) {
         cancelPendingHover()
+        cancelPendingTransition()
         lastDesiredExpanded = true
         if let tab {
             activeTab = tab
         }
-        guard !isExpanded else { return }
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.80)) {
+        guard !isExpanded else {
+            if !contentVisible {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    contentVisible = true
+                }
+            }
+            return
+        }
+
+        // 1. Open shell smoothly with a crisp Apple-style spring
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
             isExpanded = true
         }
+
+        // 2. Fade & settle inner content slightly after shell starts opening
+        let item = DispatchWorkItem { [weak self] in
+            Task { @MainActor in
+                guard let self, self.isExpanded else { return }
+                withAnimation(.easeOut(duration: 0.20)) {
+                    self.contentVisible = true
+                }
+            }
+        }
+        transitionWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.055, execute: item)
     }
 
     func collapse(force: Bool = false) {
         cancelPendingHover()
         if !force && (isPinned || isDragTargeted) { return }
+        cancelPendingTransition()
         lastDesiredExpanded = false
-        guard isExpanded else { return }
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
-            isExpanded = false
+        guard isExpanded || contentVisible else { return }
+
+        // 1. Fade expanded content out fast so nothing ghosts across the shrinking island
+        withAnimation(.easeOut(duration: 0.11)) {
+            contentVisible = false
         }
+
+        // 2. Glide the black island cleanly back into the notch with zero bounce overshoot
+        let item = DispatchWorkItem { [weak self] in
+            Task { @MainActor in
+                guard let self, !self.lastDesiredExpanded else { return }
+                withAnimation(.timingCurve(0.32, 0.0, 0.18, 1.0, duration: 0.28)) {
+                    self.isExpanded = false
+                }
+            }
+        }
+        transitionWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04, execute: item)
     }
 
     func toggle() {
@@ -90,6 +131,12 @@ final class NotchState: ObservableObject {
             guard !isExpanded else {
                 cancelPendingHover()
                 lastDesiredExpanded = true
+                if !contentVisible {
+                    cancelPendingTransition()
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        contentVisible = true
+                    }
+                }
                 return
             }
             if lastDesiredExpanded && hoverWorkItem != nil { return }
@@ -134,5 +181,10 @@ final class NotchState: ObservableObject {
     func cancelPendingHover() {
         hoverWorkItem?.cancel()
         hoverWorkItem = nil
+    }
+
+    func cancelPendingTransition() {
+        transitionWorkItem?.cancel()
+        transitionWorkItem = nil
     }
 }
