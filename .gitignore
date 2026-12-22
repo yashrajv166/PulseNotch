@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+PulseNotch.app/
+*.xcodeproj
+*.xcworkspace
+.DS_Store
+DerivedData/
