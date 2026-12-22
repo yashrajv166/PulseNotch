@@ -4,7 +4,7 @@ import SwiftUI
 private enum SettingsSection: String, CaseIterable, Identifiable {
     case general = "General"
     case appearance = "Appearance"
-    case lockScreen = "Lock & Shortcuts"
+    case shortcuts = "Shortcuts & About"
 
     var id: String { rawValue }
 
@@ -12,7 +12,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "slider.horizontal.3"
         case .appearance: return "sparkles"
-        case .lockScreen: return "lock.display"
+        case .shortcuts: return "keyboard"
         }
     }
 }
@@ -24,7 +24,6 @@ private final class SettingsNavState: ObservableObject {
 struct SettingsView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var state: NotchState
-    @EnvironmentObject var lockController: LockScreenController
     @StateObject private var nav = SettingsNavState()
 
     var body: some View {
@@ -43,8 +42,8 @@ struct SettingsView: View {
                         generalSection
                     case .appearance:
                         appearanceSection
-                    case .lockScreen:
-                        lockScreenSection
+                    case .shortcuts:
+                        shortcutsSection
                     }
                 }
                 .padding(22)
@@ -230,40 +229,19 @@ struct SettingsView: View {
         }
     }
 
-    private var lockScreenSection: some View {
+    private var shortcutsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             settingsHeader(
-                title: "Lock Screen & Shortcuts",
-                subtitle: "Configure the iPhone-style StandBy / Lock Screen music player and hotkeys."
+                title: "Shortcuts & About",
+                subtitle: "Quick keyboard controls and app info."
             )
-
-            GroupBox("Lock Style Music Player") {
-                VStack(alignment: .leading, spacing: 12) {
-                    Toggle("Auto-show on screensaver / lock when music is playing", isOn: $settings.autoShowLockPlayer)
-                    Toggle("Start with expanded poster artwork", isOn: $settings.lockPlayerExpandArtwork)
-
-                    Text("macOS protects the password-entry Lock Screen shield with private system APIs. PulseNotch uses public APIs, so this overlay appears over screensavers, wherever macOS allows on lock transitions, and anytime on demand.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    HStack {
-                        Button("Preview Lock Style Player") {
-                            lockController.show()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        Spacer()
-                    }
-                }
-                .padding(8)
-            }
 
             GroupBox("Keyboard Shortcuts") {
                 VStack(spacing: 8) {
                     shortcutRow("Switch tabs (when notch is open)", keys: "1 – 6")
-                    shortcutRow("Collapse notch / dismiss Lock Player", keys: "Esc")
-                    shortcutRow("Play / Pause (in Lock Player)", keys: "Space")
+                    shortcutRow("Collapse expanded notch", keys: "Esc")
                     shortcutRow("Open Settings", keys: "⌘ ,")
+                    shortcutRow("Quit PulseNotch", keys: "⌘ Q")
                 }
                 .padding(8)
             }
@@ -273,7 +251,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("PulseNotch")
                             .font(.headline)
-                        Text("Pure-black Dynamic Island for macOS · v1.1.0")
+                        Text("Pure-black Dynamic Island for macOS · v1.2.0")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

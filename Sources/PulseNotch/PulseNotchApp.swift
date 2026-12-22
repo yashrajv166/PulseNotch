@@ -10,7 +10,6 @@ struct PulseNotchApp: App {
             SettingsView()
                 .environmentObject(appDelegate.settings)
                 .environmentObject(appDelegate.state)
-                .environmentObject(appDelegate.lockController)
         }
     }
 }
@@ -29,7 +28,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let stats = SystemStatsService()
     let timer = TimerService()
     let calendar = CalendarService()
-    lazy var lockController = LockScreenController(media: media, state: state, settings: settings)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Keep app out of the Dock even when run directly via `swift run`
@@ -49,13 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         controller.show()
         windowController = controller
-
-        // Eagerly initialize lock-screen notification listeners
-        _ = lockController
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        lockController.tearDown()
         windowController?.tearDown()
     }
 
@@ -83,11 +77,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pinItem = NSMenuItem(title: pinTitle, action: #selector(togglePin), keyEquivalent: "")
         pinItem.target = self
         menu.addItem(pinItem)
-
-        let lockTitle = lockController.isVisible ? "Hide Lock Style Player" : "Lock Style Music Player"
-        let lockItem = NSMenuItem(title: lockTitle, action: #selector(toggleLockPlayer), keyEquivalent: "")
-        lockItem.target = self
-        menu.addItem(lockItem)
 
         menu.addItem(.separator())
 
@@ -140,7 +129,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             rootView: SettingsView()
                 .environmentObject(settings)
                 .environmentObject(state)
-                .environmentObject(lockController)
         )
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 610, height: 430),
@@ -164,10 +152,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func togglePin() {
         state.togglePin()
-    }
-
-    @objc private func toggleLockPlayer() {
-        lockController.toggle()
     }
 
     @objc private func selectTab(_ sender: NSMenuItem) {

@@ -85,12 +85,6 @@ final class AppSettings: ObservableObject {
     @Published var equalizerColorModeRaw: String {
         didSet { defaults.set(equalizerColorModeRaw, forKey: Keys.equalizerColorMode) }
     }
-    @Published var autoShowLockPlayer: Bool {
-        didSet { defaults.set(autoShowLockPlayer, forKey: Keys.autoShowLockPlayer) }
-    }
-    @Published var lockPlayerExpandArtwork: Bool {
-        didSet { defaults.set(lockPlayerExpandArtwork, forKey: Keys.lockPlayerExpandArtwork) }
-    }
     @Published var launchAtLogin: Bool = false
     @Published var loginItemStatusMessage: String = ""
 
@@ -105,8 +99,6 @@ final class AppSettings: ObservableObject {
         static let showCalendarInCollapsed = "showCalendarInCollapsed"
         static let sizePreset = "sizePreset"
         static let equalizerColorMode = "equalizerColorMode"
-        static let autoShowLockPlayer = "autoShowLockPlayer"
-        static let lockPlayerExpandArtwork = "lockPlayerExpandArtwork"
     }
 
     init() {
@@ -120,8 +112,6 @@ final class AppSettings: ObservableObject {
         self.showCalendarInCollapsed = defaults.object(forKey: Keys.showCalendarInCollapsed) as? Bool ?? true
         self.sizePresetRaw = defaults.string(forKey: Keys.sizePreset) ?? NotchSizePreset.balanced.rawValue
         self.equalizerColorModeRaw = defaults.string(forKey: Keys.equalizerColorMode) ?? EqualizerColorMode.artwork.rawValue
-        self.autoShowLockPlayer = defaults.object(forKey: Keys.autoShowLockPlayer) as? Bool ?? true
-        self.lockPlayerExpandArtwork = defaults.object(forKey: Keys.lockPlayerExpandArtwork) as? Bool ?? false
         refreshLaunchAtLoginStatus()
     }
 
@@ -185,7 +175,5 @@ final class AppSettings: ObservableObject {
         showCalendarInCollapsed = true
         sizePreset = .balanced
         equalizerColorMode = .artwork
-        autoShowLockPlayer = true
-        lockPlayerExpandArtwork = false
     }
 }
