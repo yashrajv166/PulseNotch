@@ -1,10 +1,13 @@
 import SwiftUI
 
+private final class MusicScrubState: ObservableObject {
+    @Published var isScrubbing: Bool = false
+    @Published var scrubValue: Double = 0
+}
+
 struct MusicView: View {
     @EnvironmentObject var media: MediaService
-
-    @State private var isScrubbing = false
-    @State private var scrubValue: Double = 0
+    @StateObject private var scrub = MusicScrubState()
 
     var body: some View {
         if media.source == .none && media.trackTitle.isEmpty {
@@ -87,7 +90,7 @@ struct MusicView: View {
                 // Scrubber bar
                 VStack(spacing: 4) {
                     GeometryReader { geo in
-                        let displayProgress = isScrubbing ? scrubValue : media.progress
+                        let displayProgress = scrub.isScrubbing ? scrub.scrubValue : media.progress
                         ZStack(alignment: .leading) {
                             Capsule()
                                 .fill(Color.white.opacity(0.14))
@@ -107,12 +110,12 @@ struct MusicView: View {
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { value in
-                                    isScrubbing = true
-                                    scrubValue = min(1, max(0, value.location.x / max(1, geo.size.width)))
+                                    scrub.isScrubbing = true
+                                    scrub.scrubValue = min(1, max(0, value.location.x / max(1, geo.size.width)))
                                 }
                                 .onEnded { value in
                                     let ratio = min(1, max(0, value.location.x / max(1, geo.size.width)))
-                                    isScrubbing = false
+                                    scrub.isScrubbing = false
                                     media.seek(to: ratio * media.duration)
                                 }
                         )
@@ -120,7 +123,7 @@ struct MusicView: View {
                     .frame(height: 12)
 
                     HStack {
-                        Text(formatTime(isScrubbing ? scrubValue * media.duration : media.position))
+                        Text(formatTime(scrub.isScrubbing ? scrub.scrubValue * media.duration : media.position))
                         Spacer()
                         Text(media.source.rawValue)
                             .foregroundStyle(.white.opacity(0.4))

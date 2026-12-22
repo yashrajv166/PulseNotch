@@ -1,11 +1,19 @@
 import SwiftUI
 
+private final class ClipboardViewState: ObservableObject {
+    @Published var query: String = ""
+}
+
+private final class ClipboardRowState: ObservableObject {
+    @Published var isHovering: Bool = false
+}
+
 struct ClipboardView: View {
     @EnvironmentObject var clipboard: ClipboardService
-    @State private var query: String = ""
+    @StateObject private var viewState = ClipboardViewState()
 
     private var filteredEntries: [ClipboardEntry] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = viewState.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return clipboard.entries }
         return clipboard.entries.filter { $0.text.localizedCaseInsensitiveContains(trimmed) }
     }
@@ -18,15 +26,15 @@ struct ClipboardView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.45))
-                    TextField("Search clipboard...", text: $query)
+                    TextField("Search clipboard...", text: $viewState.query)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
                         .foregroundStyle(.white)
                         .onTapGesture {
                             NSApp.keyWindow?.makeKey()
                         }
-                    if !query.isEmpty {
-                        Button { query = "" } label: {
+                    if !viewState.query.isEmpty {
+                        Button { viewState.query = "" } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.white.opacity(0.4))
@@ -75,7 +83,7 @@ struct ClipboardView: View {
 private struct ClipboardRow: View {
     @EnvironmentObject var clipboard: ClipboardService
     let entry: ClipboardEntry
-    @State private var isHovering = false
+    @StateObject private var rowState = ClipboardRowState()
 
     private var justCopied: Bool {
         clipboard.lastCopiedID == entry.id
@@ -88,7 +96,7 @@ private struct ClipboardRow: View {
             } label: {
                 Image(systemName: entry.isPinned ? "pin.fill" : "pin")
                     .font(.system(size: 10))
-                    .foregroundStyle(entry.isPinned ? NotchTab.clipboard.accent : .white.opacity(isHovering ? 0.5 : 0.22))
+                    .foregroundStyle(entry.isPinned ? NotchTab.clipboard.accent : .white.opacity(rowState.isHovering ? 0.5 : 0.22))
                     .frame(width: 16)
             }
             .buttonStyle(.plain)
@@ -105,7 +113,7 @@ private struct ClipboardRow: View {
                 Label("Copied", systemImage: "checkmark")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(NotchTab.stats.accent)
-            } else if isHovering {
+            } else if rowState.isHovering {
                 Button {
                     withAnimation(.easeOut(duration: 0.14)) {
                         clipboard.delete(entry)
@@ -126,10 +134,10 @@ private struct ClipboardRow: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.white.opacity(isHovering ? 0.11 : 0.05))
+                .fill(Color.white.opacity(rowState.isHovering ? 0.11 : 0.05))
         )
         .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
+        .onHover { rowState.isHovering = $0 }
         .onTapGesture {
             clipboard.copy(entry)
         }

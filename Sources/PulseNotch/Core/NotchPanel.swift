@@ -17,7 +17,7 @@ final class NotchPanel: NSPanel {
         )
 
         isFloatingPanel = true
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusBarWindow)) + 1)
+        level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         isOpaque = false
         backgroundColor = .clear

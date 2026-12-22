@@ -302,26 +302,18 @@ struct EqualizerBars: View {
     let isPlaying: Bool
     let color: Color
 
-    @State private var animate = false
-
     var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(0..<3, id: \.self) { index in
-                let heights: [CGFloat] = animate
-                    ? [0.95, 0.45, 0.80]
-                    : [0.35, 0.90, 0.40]
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(color)
-                    .frame(width: 2.5, height: max(3, (isPlaying ? heights[index] : 0.25) * 11))
-                    .animation(
-                        isPlaying
-                            ? .easeInOut(duration: 0.42 + Double(index) * 0.12).repeatForever(autoreverses: true)
-                            : .easeOut(duration: 0.2),
-                        value: animate
-                    )
+        TimelineView(.animation(minimumInterval: 0.08, paused: !isPlaying)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<3, id: \.self) { index in
+                    let wave = sin(time * (5.2 + Double(index) * 1.4) + Double(index) * 1.9)
+                    let factor = isPlaying ? (0.30 + 0.70 * (wave * 0.5 + 0.5)) : 0.25
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(color)
+                        .frame(width: 2.5, height: max(3, CGFloat(factor) * 11))
+                }
             }
         }
-        .onAppear { animate = isPlaying }
-        .onChange(of: isPlaying) { _, playing in animate = playing }
     }
 }

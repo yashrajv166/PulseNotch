@@ -75,12 +75,16 @@ struct ShelfView: View {
     }
 }
 
+private final class ShelfCardState: ObservableObject {
+    @Published var isHovering: Bool = false
+    @Published var anchorView: NSView?
+}
+
 private struct ShelfItemCard: View {
     @EnvironmentObject var shelf: FileShelfService
     let item: ShelfItem
 
-    @State private var isHovering = false
-    @State private var anchorView: NSView?
+    @StateObject private var cardState = ShelfCardState()
 
     var body: some View {
         VStack(spacing: 6) {
@@ -91,7 +95,7 @@ private struct ShelfItemCard: View {
                     .frame(width: 44, height: 44)
                     .padding(.top, 4)
 
-                if isHovering {
+                if cardState.isHovering {
                     Button {
                         withAnimation(.easeOut(duration: 0.16)) {
                             shelf.remove(item)
@@ -112,7 +116,7 @@ private struct ShelfItemCard: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
 
-            if isHovering {
+            if cardState.isHovering {
                 HStack(spacing: 8) {
                     Button { shelf.open(item) } label: {
                         Image(systemName: "arrow.up.forward.square")
@@ -122,7 +126,7 @@ private struct ShelfItemCard: View {
                         Image(systemName: "folder")
                     }
                     .help("Show in Finder")
-                    Button { shelf.share(item, from: anchorView) } label: {
+                    Button { shelf.share(item, from: cardState.anchorView) } label: {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .help("AirDrop / Share")
@@ -141,14 +145,14 @@ private struct ShelfItemCard: View {
         .frame(width: 108, height: 110)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(isHovering ? 0.10 : 0.05))
+                .fill(Color.white.opacity(cardState.isHovering ? 0.10 : 0.05))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.white.opacity(isHovering ? 0.18 : 0.06), lineWidth: 0.75)
+                        .stroke(Color.white.opacity(cardState.isHovering ? 0.18 : 0.06), lineWidth: 0.75)
                 )
         )
-        .background(NSViewAnchor(view: $anchorView))
-        .onHover { isHovering = $0 }
+        .background(NSViewAnchor(view: $cardState.anchorView))
+        .onHover { cardState.isHovering = $0 }
         .onTapGesture(count: 2) { shelf.open(item) }
         .onDrag {
             NSItemProvider(object: item.url as NSURL)
@@ -156,7 +160,7 @@ private struct ShelfItemCard: View {
         .contextMenu {
             Button("Open") { shelf.open(item) }
             Button("Show in Finder") { shelf.reveal(item) }
-            Button("AirDrop / Share") { shelf.share(item, from: anchorView) }
+            Button("AirDrop / Share") { shelf.share(item, from: cardState.anchorView) }
             Divider()
             Button("Remove from Shelf", role: .destructive) { shelf.remove(item) }
         }
