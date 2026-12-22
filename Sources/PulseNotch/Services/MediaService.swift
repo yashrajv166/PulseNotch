@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import SwiftUI
 
 enum MediaSource: String {
     case spotify = "Spotify"
@@ -39,6 +40,7 @@ final class MediaService: ObservableObject {
     @Published var position: TimeInterval = 0
     @Published var duration: TimeInterval = 0
     @Published var artwork: NSImage?
+    @Published var artworkAccent: Color?
 
     private var timer: Timer?
     private var lastArtworkKey: String = ""
@@ -166,12 +168,14 @@ final class MediaService: ObservableObject {
             lastArtworkKey = artKey
             if snap.source == .none || snap.title.isEmpty {
                 artwork = nil
+                artworkAccent = nil
             } else if snap.source == .spotify, let url = URL(string: snap.artworkURL), !snap.artworkURL.isEmpty {
                 fetchRemoteArtwork(from: url, expectedKey: artKey)
             } else if snap.source == .appleMusic {
                 fetchAppleMusicArtwork(expectedKey: artKey)
             } else {
                 artwork = nil
+                artworkAccent = nil
             }
         }
     }
@@ -179,9 +183,11 @@ final class MediaService: ObservableObject {
     private func fetchRemoteArtwork(from url: URL, expectedKey: String) {
         URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
             guard let data, let image = NSImage(data: data) else { return }
+            let tint = Self.extractAccentColor(from: image)
             Task { @MainActor [weak self] in
                 guard let self, self.lastArtworkKey == expectedKey else { return }
                 self.artwork = image
+                self.artworkAccent = tint
             }
         }.resume()
     }
@@ -201,11 +207,75 @@ final class MediaService: ObservableObject {
             }
             let data = descriptor.data
             guard !data.isEmpty, let image = NSImage(data: data) else { return }
+            let tint = Self.extractAccentColor(from: image)
             Task { @MainActor [weak self] in
                 guard let self, self.lastArtworkKey == expectedKey else { return }
                 self.artwork = image
+                self.artworkAccent = tint
             }
         }
+    }
+
+    /// Fast 8x8 downsampled average color extraction for the Dynamic Island ambient glow.
+    private nonisolated static func extractAccentColor(from image: NSImage) -> Color? {
+        guard let tiff = image.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiff),
+              let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: 8,
+                pixelsHigh: 8,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+              ) else {
+            return nil
+        }
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        bitmap.draw(in: NSRect(x: 0, y: 0, width: 8, height: 8))
+        NSGraphicsContext.restoreGraphicsState()
+
+        var rTotal: Double = 0
+        var gTotal: Double = 0
+        var bTotal: Double = 0
+        var count: Double = 0
+
+        for y in 0..<8 {
+            for x in 0..<8 {
+                if let c = rep.colorAt(x: x, y: y) {
+                    let r = Double(c.redComponent)
+                    let g = Double(c.greenComponent)
+                    let b = Double(c.blueComponent)
+                    let maxC = max(r, g, b)
+                    let minC = min(r, g, b)
+                    // Favor vibrant pixels over near-black / near-white backgrounds
+                    let sat = maxC > 0 ? (maxC - minC) / maxC : 0
+                    let weight = 0.25 + sat * 1.5
+                    rTotal += r * weight
+                    gTotal += g * weight
+                    bTotal += b * weight
+                    count += weight
+                }
+            }
+        }
+
+        guard count > 0 else { return nil }
+        let avgR = rTotal / count
+        let avgG = gTotal / count
+        let avgB = bTotal / count
+        // Boost slightly so dark artwork still produces a tasteful glow
+        let boost = max(0.55, max(avgR, avgG, avgB))
+        let scale = boost > 0 ? min(1.35, 0.85 / boost) : 1.0
+        return Color(
+            red: min(1.0, avgR * scale),
+            green: min(1.0, avgG * scale),
+            blue: min(1.0, avgB * scale)
+        )
     }
 
     private nonisolated static func fetchSpotifySnapshot() -> MediaSnapshot? {

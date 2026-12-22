@@ -3,7 +3,7 @@ import SwiftUI
 import Combine
 
 /// Borderless floating panel pinned cleanly at the top-center of the active display.
-/// Passes all clicks outside the active notch island directly through to underlying apps.
+/// Accepts first-mouse clicks so tab buttons and controls fire IMMEDIATELY without activating the app.
 final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -25,15 +25,21 @@ final class NotchPanel: NSPanel {
         isMovable = false
         hidesOnDeactivate = false
         acceptsMouseMovedEvents = true
+        ignoresMouseEvents = false
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
     }
 }
 
-/// Custom NSHostingView that forwards hits only inside the active island bounds
-/// so the invisible expanded panel area never steals clicks from apps or the menu bar.
+/// Custom NSHostingView that:
+/// 1. Forwards hits ONLY inside the active island bounds (click-through everywhere else).
+/// 2. Returns `true` from `acceptsFirstMouse(for:)` so tab buttons & controls work on the very first click.
 final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
     var activeHitRectProvider: (() -> NSRect)?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let provider = activeHitRectProvider else {
@@ -59,6 +65,7 @@ final class NotchWindowController {
 
     private var panel: NotchPanel?
     private var globalMouseMonitor: Any?
+    private var localMouseMonitor: Any?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
     private var screenObserver: NSObjectProtocol?
@@ -124,10 +131,6 @@ final class NotchWindowController {
         panel.setFrame(frame, display: true)
     }
 
-    func focusSearchInputIfNeeded() {
-        panel?.makeKey()
-    }
-
     private func activeTopOffset() -> CGFloat {
         state.isExpanded ? 0 : state.geometry.topOffset
     }
@@ -136,13 +139,14 @@ final class NotchWindowController {
         guard let panel else { return .zero }
         let bounds = NSRect(origin: .zero, size: panel.frame.size)
         let size = currentIslandSize()
-        let padding: CGFloat = state.isExpanded ? 8 : NotchMetrics.collapsedHoverPadding
+        let hPad: CGFloat = state.isExpanded ? 10 : NotchMetrics.collapsedHoverPadding
+        let vPad: CGFloat = state.isExpanded ? 12 : NotchMetrics.collapsedHoverPadding
         let topOffset = activeTopOffset()
-        let w = size.width + padding * 2
-        let h = size.height + padding
+        let w = size.width + hPad * 2
+        let h = size.height + vPad + topOffset
         let x = (bounds.width - w) / 2
-        let y = bounds.height - topOffset - size.height - padding
-        return NSRect(x: x, y: y, width: w, height: h + topOffset)
+        let y = bounds.height - h
+        return NSRect(x: x, y: y, width: w, height: h)
     }
 
     private func screenActiveRect() -> NSRect {
@@ -194,13 +198,20 @@ final class NotchWindowController {
     }
 
     private func installMonitors() {
-        // Track cursor entering/leaving the notch even while PulseNotch is unfocused
+        // Unified pointer tracking across BOTH background (global) and over-notch (local) movement
         globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp]
         ) { [weak self] event in
             Task { @MainActor in
                 self?.handlePointerEvent(event)
             }
+        }
+
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp]
+        ) { [weak self] event in
+            self?.handlePointerEvent(event)
+            return event
         }
 
         // Collapse on click outside the expanded notch (unless pinned)
@@ -218,10 +229,19 @@ final class NotchWindowController {
             }
         }
 
-        // Escape collapses the expanded notch
+        // Escape collapses; 1-6 switches tabs when expanded & not typing in a text field
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53, let self, self.state.isExpanded {
+            guard let self, self.state.isExpanded else { return event }
+            if event.keyCode == 53 {
                 self.state.collapse(force: true)
+                return nil
+            }
+            let isEditingText = (self.panel?.firstResponder is NSTextView)
+            if !isEditingText,
+               let chars = event.charactersIgnoringModifiers,
+               let digit = Int(chars),
+               let tab = NotchTab.fromShortcut(digit) {
+                self.state.selectTab(tab)
                 return nil
             }
             return event
@@ -239,22 +259,19 @@ final class NotchWindowController {
         let point = NSEvent.mouseLocation
         let inside = screenActiveRect().contains(point)
 
-        if inside {
-            if event.type == .leftMouseDragged {
+        if event.type == .leftMouseDragged {
+            if inside {
                 state.setDragTargeted(true)
-            } else {
-                state.scheduleExpand()
             }
-        } else {
-            if event.type != .leftMouseDragged && state.isDragTargeted {
-                state.setDragTargeted(false)
-            }
-            state.scheduleCollapse()
+            return
         }
+
+        state.updateHover(inside: inside)
     }
 
     func tearDown() {
         if let globalMouseMonitor { NSEvent.removeMonitor(globalMouseMonitor) }
+        if let localMouseMonitor { NSEvent.removeMonitor(localMouseMonitor) }
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor) }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }

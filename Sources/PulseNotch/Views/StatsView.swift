@@ -4,11 +4,11 @@ struct StatsView: View {
     @EnvironmentObject var stats: SystemStatsService
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             StatSparkCard(
                 title: "CPU",
                 valueText: "\(Int(round(stats.cpuUsage)))%",
-                subtitle: "Active load",
+                subtitle: cpuSubtitle,
                 accent: cpuColor,
                 history: stats.cpuHistory
             )
@@ -16,7 +16,7 @@ struct StatsView: View {
             StatSparkCard(
                 title: "Memory",
                 valueText: "\(Int(round(stats.memoryUsage)))%",
-                subtitle: String(format: "%.1f / %.0f GB", stats.memoryUsedGB, stats.memoryTotalGB),
+                subtitle: String(format: "%.1f / %.0f GB used", stats.memoryUsedGB, stats.memoryTotalGB),
                 accent: NotchTab.calendar.accent,
                 history: stats.memoryHistory
             )
@@ -35,6 +35,12 @@ struct StatsView: View {
         if stats.cpuUsage >= 55 { return NotchTab.timer.accent }
         return NotchTab.stats.accent
     }
+
+    private var cpuSubtitle: String {
+        if stats.cpuUsage >= 80 { return "Heavy load" }
+        if stats.cpuUsage >= 45 { return "Moderate load" }
+        return "Running cool"
+    }
 }
 
 private struct StatSparkCard: View {
@@ -47,9 +53,10 @@ private struct StatSparkCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.6))
+                Text(title.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.8)
+                    .foregroundStyle(.white.opacity(0.55))
                 Spacer()
                 Circle()
                     .fill(accent)
@@ -57,26 +64,26 @@ private struct StatSparkCard: View {
             }
 
             Text(valueText)
-                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .font(.system(size: 28, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
 
-            SparklineView(values: history, color: accent)
-                .frame(height: 36)
+            SmoothSparklineView(values: history, color: accent)
+                .frame(maxHeight: .infinity)
 
             Text(subtitle)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.48))
                 .lineLimit(1)
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.white.opacity(0.055))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 0.75)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.white.opacity(0.09), lineWidth: 0.75)
                 )
         )
     }
@@ -98,9 +105,10 @@ private struct BatteryStatCard: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("Power")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.6))
+                Text("POWER")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.8)
+                    .foregroundStyle(.white.opacity(0.55))
                 Spacer()
                 Image(systemName: isCharging ? "bolt.fill" : (hasBattery ? "battery.100" : "powerplug.fill"))
                     .font(.system(size: 11))
@@ -111,35 +119,35 @@ private struct BatteryStatCard: View {
 
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.12), lineWidth: 7)
+                    .stroke(Color.white.opacity(0.11), lineWidth: 7.5)
                 Circle()
                     .trim(from: 0, to: CGFloat(hasBattery ? percent : 100) / 100.0)
-                    .stroke(accent, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    .stroke(accent, style: StrokeStyle(lineWidth: 7.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.easeOut(duration: 0.4), value: percent)
 
-                VStack(spacing: 0) {
-                    Text(hasBattery ? "\(percent)%" : "AC")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                }
+                Text(hasBattery ? "\(percent)%" : "AC")
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
             }
-            .frame(width: 68, height: 68)
+            .frame(width: 78, height: 78)
+
+            Spacer(minLength: 0)
 
             Text(statusText)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.48))
                 .lineLimit(1)
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.white.opacity(0.055))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 0.75)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.white.opacity(0.09), lineWidth: 0.75)
                 )
         )
     }
@@ -152,7 +160,7 @@ private struct BatteryStatCard: View {
     }
 }
 
-private struct SparklineView: View {
+private struct SmoothSparklineView: View {
     let values: [Double]
     let color: Color
 
@@ -161,16 +169,24 @@ private struct SparklineView: View {
             let maxVal = max(100, values.max() ?? 100)
             let count = max(1, values.count - 1)
             let stepX = geo.size.width / CGFloat(count)
+            let points: [CGPoint] = values.enumerated().map { index, val in
+                let x = CGFloat(index) * stepX
+                let y = geo.size.height * (1 - CGFloat(min(maxVal, max(0, val)) / maxVal))
+                return CGPoint(x: x, y: y)
+            }
 
             let linePath = Path { path in
-                for (index, val) in values.enumerated() {
-                    let x = CGFloat(index) * stepX
-                    let y = geo.size.height * (1 - CGFloat(min(maxVal, max(0, val)) / maxVal))
-                    if index == 0 {
-                        path.move(to: CGPoint(x: x, y: y))
-                    } else {
-                        path.addLine(to: CGPoint(x: x, y: y))
-                    }
+                guard let first = points.first else { return }
+                path.move(to: first)
+                for i in 1..<points.count {
+                    let prev = points[i - 1]
+                    let curr = points[i]
+                    let midX = (prev.x + curr.x) / 2
+                    path.addCurve(
+                        to: curr,
+                        control1: CGPoint(x: midX, y: prev.y),
+                        control2: CGPoint(x: midX, y: curr.y)
+                    )
                 }
             }
 
@@ -184,12 +200,12 @@ private struct SparklineView: View {
             ZStack {
                 fillPath.fill(
                     LinearGradient(
-                        colors: [color.opacity(0.32), color.opacity(0.02)],
+                        colors: [color.opacity(0.30), color.opacity(0.01)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
-                linePath.stroke(color, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                linePath.stroke(color, style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
             }
         }
     }

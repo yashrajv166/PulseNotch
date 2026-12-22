@@ -34,23 +34,38 @@ enum NotchTab: String, CaseIterable, Identifiable {
 
     var accent: Color {
         switch self {
-        case .music: return Color(red: 0.98, green: 0.36, blue: 0.45)
-        case .shelf: return Color(red: 0.30, green: 0.65, blue: 1.00)
-        case .clipboard: return Color(red: 0.72, green: 0.52, blue: 1.00)
-        case .stats: return Color(red: 0.24, green: 0.86, blue: 0.58)
-        case .timer: return Color(red: 1.00, green: 0.64, blue: 0.22)
-        case .calendar: return Color(red: 0.32, green: 0.82, blue: 0.98)
+        case .music: return Color(red: 0.99, green: 0.37, blue: 0.48)
+        case .shelf: return Color(red: 0.33, green: 0.67, blue: 1.00)
+        case .clipboard: return Color(red: 0.72, green: 0.54, blue: 1.00)
+        case .stats: return Color(red: 0.25, green: 0.88, blue: 0.59)
+        case .timer: return Color(red: 1.00, green: 0.65, blue: 0.24)
+        case .calendar: return Color(red: 0.33, green: 0.83, blue: 0.99)
         }
+    }
+
+    var shortcutIndex: Int {
+        switch self {
+        case .music: return 1
+        case .shelf: return 2
+        case .clipboard: return 3
+        case .stats: return 4
+        case .timer: return 5
+        case .calendar: return 6
+        }
+    }
+
+    static func fromShortcut(_ digit: Int) -> NotchTab? {
+        allCases.first { $0.shortcutIndex == digit }
     }
 }
 
 enum NotchMetrics {
-    static let expandedWidth: CGFloat = 560
-    static let expandedHeight: CGFloat = 228
-    static let panelWidth: CGFloat = 640
-    static let panelHeight: CGFloat = 276
-    static let earHorizontalPadding: CGFloat = 54
-    static let collapsedHoverPadding: CGFloat = 6
-    static let expandDelay: TimeInterval = 0.08
-    static let collapseDelay: TimeInterval = 0.22
+    static let expandedWidth: CGFloat = 640
+    static let expandedHeight: CGFloat = 276
+    static let panelWidth: CGFloat = 712
+    static let panelHeight: CGFloat = 324
+    static let earHorizontalPadding: CGFloat = 58
+    static let collapsedHoverPadding: CGFloat = 10
+    static let expandDelay: TimeInterval = 0.02
+    static let collapseDelay: TimeInterval = 0.18
 }

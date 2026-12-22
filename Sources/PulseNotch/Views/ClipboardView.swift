@@ -28,25 +28,27 @@ struct ClipboardView: View {
                         .foregroundStyle(.white.opacity(0.45))
                     TextField("Search clipboard...", text: $viewState.query)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(.white)
-                        .onTapGesture {
-                            NSApp.keyWindow?.makeKey()
-                        }
                     if !viewState.query.isEmpty {
                         Button { viewState.query = "" } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.white.opacity(0.4))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.white.opacity(0.45))
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color.white.opacity(0.08))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(Color.white.opacity(0.09), lineWidth: 0.75)
+                        )
                 )
 
                 Button("Clear") {
@@ -54,8 +56,12 @@ struct ClipboardView: View {
                         clipboard.clearUnpinned()
                     }
                 }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.5))
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.6))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color.white.opacity(0.06)))
+                .contentShape(Capsule())
                 .buttonStyle(.plain)
                 .help("Clear unpinned items")
             }

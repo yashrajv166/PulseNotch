@@ -40,99 +40,113 @@ struct NotchContainerView: View {
     }
 
     private var topEarRadius: CGFloat {
-        state.isExpanded ? 14 : (state.geometry.hasNotch ? 8 : 0)
+        state.isExpanded ? 16 : (state.geometry.hasNotch ? 9 : 0)
     }
 
     private var bottomCornerRadius: CGFloat {
-        state.isExpanded ? 24 : (state.geometry.hasNotch ? 12 : 15)
+        state.isExpanded ? 26 : (state.geometry.hasNotch ? 13 : 15)
+    }
+
+    private var activeGlowColor: Color {
+        if state.activeTab == .music, let artTint = media.artworkAccent {
+            return artTint
+        }
+        return state.activeTab.accent
+    }
+
+    private var currentShape: NotchShape {
+        NotchShape(
+            topCornerRadius: topEarRadius,
+            bottomCornerRadius: bottomCornerRadius,
+            usesPillCorners: usesPill
+        )
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             Color.clear
 
-            islandBody
-                .frame(width: islandWidth, height: islandHeight, alignment: .top)
-                .background(
-                    NotchShape(
-                        topCornerRadius: topEarRadius,
-                        bottomCornerRadius: bottomCornerRadius,
-                        usesPillCorners: usesPill
-                    )
-                    .fill(Color.black)
-                    .shadow(
-                        color: .black.opacity(state.isExpanded ? 0.52 : 0),
-                        radius: state.isExpanded ? 22 : 0,
-                        y: state.isExpanded ? 10 : 0
-                    )
-                )
-                .overlay(
-                    NotchShape(
-                        topCornerRadius: topEarRadius,
-                        bottomCornerRadius: bottomCornerRadius,
-                        usesPillCorners: usesPill
-                    )
+            ZStack(alignment: .top) {
+                // Single pure-black island backdrop with subtle ambient glow
+                ZStack(alignment: .top) {
+                    Color.black
+
+                    if state.isExpanded {
+                        RadialGradient(
+                            colors: [
+                                activeGlowColor.opacity(0.24),
+                                activeGlowColor.opacity(0.06),
+                                Color.clear
+                            ],
+                            center: UnitPoint(x: 0.5, y: 0.08),
+                            startRadius: 12,
+                            endRadius: 310
+                        )
+                        .allowsHitTesting(false)
+                        .animation(.easeInOut(duration: 0.45), value: activeGlowColor)
+                        .transition(.opacity)
+                    }
+                }
+                .drawingGroup()
+
+                // Fixed-size aperture content prevents text squeezing & jump during spring expand
+                if state.isExpanded {
+                    expandedContent
+                        .frame(
+                            width: NotchMetrics.expandedWidth,
+                            height: NotchMetrics.expandedHeight,
+                            alignment: .top
+                        )
+                        .transition(.opacity.combined(with: .offset(y: -8)))
+                } else {
+                    collapsedContent
+                        .frame(width: collapsedWidth, height: state.geometry.notchHeight)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: islandWidth, height: islandHeight, alignment: .top)
+            .clipShape(currentShape)
+            .overlay(
+                currentShape
                     .stroke(
                         state.isDragTargeted
-                            ? NotchTab.shelf.accent.opacity(0.9)
-                            : Color.white.opacity(state.isExpanded ? 0.11 : 0),
-                        lineWidth: state.isDragTargeted ? 1.5 : 0.75
+                            ? NotchTab.shelf.accent.opacity(0.95)
+                            : Color.white.opacity(state.isExpanded ? 0.13 : 0),
+                        lineWidth: state.isDragTargeted ? 1.75 : 0.75
                     )
-                )
-                .clipShape(
-                    NotchShape(
-                        topCornerRadius: topEarRadius,
-                        bottomCornerRadius: bottomCornerRadius,
-                        usesPillCorners: usesPill
-                    )
-                )
-                .padding(.top, state.isExpanded ? 0 : state.geometry.topOffset)
-                .contentShape(Rectangle())
-                .onHover { hovering in
-                    if hovering {
-                        state.scheduleExpand()
-                    } else {
-                        state.scheduleCollapse()
-                    }
-                }
-                .onTapGesture {
-                    if !state.isExpanded {
-                        state.expand()
-                    }
-                }
-                .onDrop(of: [UTType.fileURL], isTargeted: Binding(
-                    get: { state.isDragTargeted },
-                    set: { state.setDragTargeted($0) }
-                )) { providers in
-                    let handled = shelf.handleDrop(providers: providers)
-                    state.setDragTargeted(false)
-                    if handled { state.expand(tab: .shelf) }
-                    return handled
-                }
+                    .allowsHitTesting(false)
+            )
+            .shadow(
+                color: .black.opacity(state.isExpanded ? 0.55 : 0),
+                radius: state.isExpanded ? 18 : 0,
+                y: state.isExpanded ? 10 : 0
+            )
+            .padding(.top, state.isExpanded ? 0 : state.geometry.topOffset)
+            .contentShape(currentShape)
+            .onDrop(of: [UTType.fileURL], isTargeted: Binding(
+                get: { state.isDragTargeted },
+                set: { state.setDragTargeted($0) }
+            )) { providers in
+                let handled = shelf.handleDrop(providers: providers)
+                state.setDragTargeted(false)
+                if handled { state.expand(tab: .shelf) }
+                return handled
+            }
         }
         .frame(width: NotchMetrics.panelWidth, height: NotchMetrics.panelHeight, alignment: .top)
         .preferredColorScheme(.dark)
     }
 
-    @ViewBuilder
-    private var islandBody: some View {
-        if state.isExpanded {
-            expandedContent
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-        } else {
-            collapsedContent
-                .transition(.opacity)
-        }
-    }
+    // MARK: - Collapsed notch with live wings
 
     private var collapsedContent: some View {
         HStack(spacing: 0) {
-            // Left ear
+            // Left wing (outside hardware notch)
             HStack(spacing: 5) {
                 if showLeftEar {
                     MiniArtworkDot(image: media.artwork)
                     if media.isPlaying {
-                        EqualizerBars(isPlaying: true, color: NotchTab.music.accent)
+                        EqualizerBars(isPlaying: true, color: media.artworkAccent ?? NotchTab.music.accent)
                             .frame(width: 12, height: 11)
                     }
                 }
@@ -140,10 +154,10 @@ struct NotchContainerView: View {
             .frame(width: showLeftEar ? NotchMetrics.earHorizontalPadding : 14, alignment: .leading)
             .padding(.leading, showLeftEar ? 14 : 0)
 
-            // Hardware notch spacer
-            Spacer(minLength: state.geometry.notchWidth - 28)
+            // Hardware camera notch spacer
+            Spacer(minLength: max(120, state.geometry.notchWidth - 20))
 
-            // Right ear
+            // Right wing (outside hardware notch)
             HStack(spacing: 4) {
                 if timer.isRunning {
                     Image(systemName: "timer")
@@ -158,100 +172,146 @@ struct NotchContainerView: View {
                         .frame(width: 5, height: 5)
                     Text(countdown)
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .foregroundStyle(.white.opacity(0.92))
                 }
             }
             .frame(width: showRightEar ? NotchMetrics.earHorizontalPadding : 14, alignment: .trailing)
             .padding(.trailing, showRightEar ? 14 : 0)
         }
         .frame(height: state.geometry.notchHeight)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            state.expand()
+        }
     }
 
+    // MARK: - Expanded notch-safe layout (zero overlap with camera cutout)
+
     private var expandedContent: some View {
-        VStack(spacing: 8) {
-            // Top chrome bar with tabs + pin/close controls
-            HStack(spacing: 6) {
-                HStack(spacing: 2) {
-                    ForEach(NotchTab.allCases) { tab in
+        VStack(spacing: 0) {
+            // 1. Hardware Notch Row — center stays completely empty behind the physical camera notch
+            HStack(spacing: 0) {
+                // Left wing beside the camera notch
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(activeGlowColor)
+                        .frame(width: 6, height: 6)
+                    Text(state.activeTab.title)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                    if media.isPlaying {
+                        EqualizerBars(isPlaying: true, color: media.artworkAccent ?? NotchTab.music.accent)
+                            .frame(width: 12, height: 10)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 30)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                // Hardware camera notch clear zone
+                Color.clear
+                    .frame(width: max(188, state.geometry.notchWidth + 16))
+
+                // Right wing beside the camera notch
+                HStack(spacing: 6) {
+                    Spacer(minLength: 0)
+
+                    if timer.isRunning && state.activeTab != .timer {
                         Button {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                                state.activeTab = tab
-                            }
+                            state.selectTab(.timer)
                         } label: {
                             HStack(spacing: 4) {
-                                Image(systemName: tab.symbol)
-                                    .font(.system(size: 11, weight: .semibold))
-                                if state.activeTab == tab {
-                                    Text(tab.title)
-                                        .font(.system(size: 11, weight: .semibold))
-                                }
+                                Image(systemName: "timer")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                Text(timer.formattedRemaining)
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
                             }
-                            .foregroundStyle(state.activeTab == tab ? .white : .white.opacity(0.55))
-                            .padding(.horizontal, state.activeTab == tab ? 10 : 8)
-                            .padding(.vertical, 5)
-                            .background {
-                                if state.activeTab == tab {
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.14))
-                                        .matchedGeometryEffect(id: "activeTab", in: tabNamespace)
-                                }
-                            }
+                            .foregroundStyle(NotchTab.timer.accent)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(NotchTab.timer.accent.opacity(0.18)))
+                            .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
-                        .help(tab.title)
                     }
-                }
 
-                Spacer()
-
-                if timer.isRunning && state.activeTab != .timer {
                     Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                            state.activeTab = .timer
-                        }
+                        state.togglePin()
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "timer")
-                                .font(.system(size: 10, weight: .semibold))
-                            Text(timer.formattedRemaining)
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        Image(systemName: state.isPinned ? "pin.fill" : "pin")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(state.isPinned ? NotchTab.stats.accent : .white.opacity(0.62))
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(Color.white.opacity(state.isPinned ? 0.16 : 0.08)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(state.isPinned ? "Unpin notch" : "Pin notch open")
+
+                    Button {
+                        state.collapse(force: true)
+                    } label: {
+                        Image(systemName: "chevron.up")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.65))
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(Color.white.opacity(0.08)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Collapse (Esc)")
+                }
+                .padding(.trailing, 30)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .frame(height: max(36, state.geometry.notchHeight + 2))
+
+            // 2. Full-width Tab Strip BELOW the hardware notch (every tab visible & easily clickable!)
+            HStack(spacing: 4) {
+                ForEach(NotchTab.allCases) { tab in
+                    let isActive = state.activeTab == tab
+                    Button {
+                        state.selectTab(tab)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: tab.symbol)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(isActive ? tab.accent : .white.opacity(0.58))
+                            Text(tab.title)
+                                .font(.system(size: 11.5, weight: isActive ? .semibold : .medium))
+                                .foregroundStyle(isActive ? .white : .white.opacity(0.62))
                         }
-                        .foregroundStyle(NotchTab.timer.accent)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(NotchTab.timer.accent.opacity(0.16)))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background {
+                            if isActive {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.14))
+                                    .overlay(
+                                        Capsule()
+                                            .stroke(tab.accent.opacity(0.32), lineWidth: 0.75)
+                                    )
+                                    .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
+                            }
+                        }
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
-
-                Button {
-                    state.togglePin()
-                } label: {
-                    Image(systemName: state.isPinned ? "pin.fill" : "pin")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(state.isPinned ? NotchTab.stats.accent : .white.opacity(0.55))
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color.white.opacity(state.isPinned ? 0.14 : 0.06)))
-                }
-                .buttonStyle(.plain)
-                .help(state.isPinned ? "Unpin notch" : "Pin notch open")
-
-                Button {
-                    state.collapse(force: true)
-                } label: {
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.55))
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color.white.opacity(0.06)))
-                }
-                .buttonStyle(.plain)
-                .help("Collapse (Esc)")
             }
-            .padding(.horizontal, 26)
-            .padding(.top, max(12, state.geometry.hasNotch ? 10 : 12))
+            .padding(3)
+            .background(
+                Capsule()
+                    .fill(Color.white.opacity(0.055))
+                    .overlay(
+                        Capsule()
+                            .stroke(Color.white.opacity(0.08), lineWidth: 0.75)
+                    )
+            )
+            .padding(.horizontal, 30)
+            .padding(.top, 4)
 
-            // Active tab panel
+            // 3. Active Module Area
             Group {
                 switch state.activeTab {
                 case .music:
@@ -268,9 +328,12 @@ struct NotchContainerView: View {
                     CalendarView()
                 }
             }
+            .id(state.activeTab)
+            .transition(.opacity.combined(with: .scale(scale: 0.985)))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 28)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 32)
+            .padding(.top, 12)
+            .padding(.bottom, 18)
         }
     }
 }
