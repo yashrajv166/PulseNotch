@@ -5,3 +5,4 @@ PulseNotch.app/
 *.xcworkspace
 .DS_Store
 DerivedData/
+*.dmg

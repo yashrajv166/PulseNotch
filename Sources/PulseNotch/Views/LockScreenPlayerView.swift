@@ -4,12 +4,19 @@ private final class LockPlayerUIState: ObservableObject {
     @Published var isHeroArtworkExpanded: Bool = false
     @Published var isScrubbing: Bool = false
     @Published var scrubValue: Double = 0
+    var didApplyInitialState: Bool = false
 }
 
 struct LockScreenPlayerView: View {
     @EnvironmentObject var media: MediaService
     @StateObject private var ui = LockPlayerUIState()
+    let initialExpandedArtwork: Bool
     let onDismiss: () -> Void
+
+    init(initialExpandedArtwork: Bool = false, onDismiss: @escaping () -> Void) {
+        self.initialExpandedArtwork = initialExpandedArtwork
+        self.onDismiss = onDismiss
+    }
 
     private var accent: Color {
         media.artworkAccent ?? NotchTab.music.accent
@@ -125,6 +132,12 @@ struct LockScreenPlayerView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             onDismiss()
+        }
+        .onAppear {
+            if !ui.didApplyInitialState {
+                ui.didApplyInitialState = true
+                ui.isHeroArtworkExpanded = initialExpandedArtwork
+            }
         }
     }
 

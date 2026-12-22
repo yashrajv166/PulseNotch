@@ -62,8 +62,8 @@ enum NotchTab: String, CaseIterable, Identifiable {
 enum NotchMetrics {
     static let expandedWidth: CGFloat = 640
     static let expandedHeight: CGFloat = 276
-    static let panelWidth: CGFloat = 712
-    static let panelHeight: CGFloat = 324
+    static let panelWidth: CGFloat = 768
+    static let panelHeight: CGFloat = 348
     static let earHorizontalPadding: CGFloat = 58
     static let collapsedHoverPadding: CGFloat = 10
     static let expandDelay: TimeInterval = 0.02

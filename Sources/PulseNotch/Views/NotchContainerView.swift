@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct NotchContainerView: View {
     @EnvironmentObject var state: NotchState
+    @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var media: MediaService
     @EnvironmentObject var shelf: FileShelfService
     @EnvironmentObject var clipboard: ClipboardService
@@ -13,11 +14,23 @@ struct NotchContainerView: View {
     @Namespace private var tabNamespace
 
     private var hasMediaActivity: Bool {
-        media.isPlaying || !media.trackTitle.isEmpty
+        settings.showMusicInCollapsed && (media.isPlaying || !media.trackTitle.isEmpty)
+    }
+
+    private var isMusicPlayingVisible: Bool {
+        settings.showMusicInCollapsed && media.isPlaying
+    }
+
+    private var isTimerVisible: Bool {
+        settings.showTimerInCollapsed && timer.isRunning
+    }
+
+    private var visibleCalendarCountdown: String? {
+        settings.showCalendarInCollapsed ? calendar.nextEventCountdownShort : nil
     }
 
     private var hasRightStatus: Bool {
-        timer.isRunning || calendar.nextEventCountdownShort != nil
+        isTimerVisible || visibleCalendarCountdown != nil
     }
 
     private var showLeftEar: Bool {
@@ -25,7 +38,26 @@ struct NotchContainerView: View {
     }
 
     private var showRightEar: Bool {
-        hasRightStatus || media.isPlaying
+        hasRightStatus || isMusicPlayingVisible
+    }
+
+    private var expandedWidth: CGFloat {
+        settings.sizePreset.width
+    }
+
+    private var expandedHeight: CGFloat {
+        settings.sizePreset.height
+    }
+
+    private var equalizerColor: Color {
+        switch settings.equalizerColorMode {
+        case .artwork:
+            return media.artworkAccent ?? NotchTab.music.accent
+        case .accent:
+            return NotchTab.music.accent
+        case .white:
+            return .white
+        }
     }
 
     private var wingWidth: CGFloat {
@@ -43,11 +75,11 @@ struct NotchContainerView: View {
     }
 
     private var islandWidth: CGFloat {
-        state.isExpanded ? NotchMetrics.expandedWidth : collapsedWidth
+        state.isExpanded ? expandedWidth : collapsedWidth
     }
 
     private var islandHeight: CGFloat {
-        state.isExpanded ? NotchMetrics.expandedHeight : state.geometry.notchHeight
+        state.isExpanded ? expandedHeight : state.geometry.notchHeight
     }
 
     private var usesPill: Bool {
@@ -86,18 +118,20 @@ struct NotchContainerView: View {
                 ZStack(alignment: .top) {
                     Color.black
 
-                    RadialGradient(
-                        colors: [
-                            activeGlowColor.opacity(state.contentVisible ? 0.24 : 0),
-                            activeGlowColor.opacity(state.contentVisible ? 0.06 : 0),
-                            Color.clear
-                        ],
-                        center: UnitPoint(x: 0.5, y: 0.08),
-                        startRadius: 12,
-                        endRadius: 310
-                    )
-                    .allowsHitTesting(false)
-                    .animation(.easeInOut(duration: 0.35), value: activeGlowColor)
+                    if settings.showAmbientGlow {
+                        RadialGradient(
+                            colors: [
+                                activeGlowColor.opacity(state.contentVisible ? 0.24 : 0),
+                                activeGlowColor.opacity(state.contentVisible ? 0.06 : 0),
+                                Color.clear
+                            ],
+                            center: UnitPoint(x: 0.5, y: 0.08),
+                            startRadius: 12,
+                            endRadius: 310
+                        )
+                        .allowsHitTesting(false)
+                        .animation(.easeInOut(duration: 0.35), value: activeGlowColor)
+                    }
                 }
                 .drawingGroup()
 
@@ -115,8 +149,8 @@ struct NotchContainerView: View {
 
                 expandedContent
                     .frame(
-                        width: NotchMetrics.expandedWidth,
-                        height: NotchMetrics.expandedHeight,
+                        width: expandedWidth,
+                        height: expandedHeight,
                         alignment: .top
                     )
                     .opacity(state.contentVisible ? 1 : 0)
@@ -165,10 +199,10 @@ struct NotchContainerView: View {
             HStack(spacing: 5) {
                 if hasMediaActivity {
                     MiniArtworkDot(image: media.artwork)
-                    if media.isPlaying && hasRightStatus {
+                    if isMusicPlayingVisible && hasRightStatus {
                         EqualizerBars(
                             isPlaying: true,
-                            color: media.artworkAccent ?? NotchTab.music.accent,
+                            color: equalizerColor,
                             barCount: 3,
                             barHeight: 11
                         )
@@ -184,29 +218,29 @@ struct NotchContainerView: View {
 
             // Right wing: live music waveform lines (just like iPhone Dynamic Island!) OR timer / meeting badge
             HStack(spacing: 4) {
-                if timer.isRunning {
+                if isTimerVisible {
                     Image(systemName: "timer")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(NotchTab.timer.accent)
                     Text(timer.compactRemaining)
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(NotchTab.timer.accent)
-                } else if let countdown = calendar.nextEventCountdownShort, !media.isPlaying {
+                } else if let countdown = visibleCalendarCountdown, !isMusicPlayingVisible {
                     Circle()
                         .fill(countdown == "LIVE" ? Color.red : NotchTab.calendar.accent)
                         .frame(width: 5, height: 5)
                     Text(countdown)
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.92))
-                } else if media.isPlaying {
+                } else if isMusicPlayingVisible {
                     EqualizerBars(
                         isPlaying: true,
-                        color: media.artworkAccent ?? NotchTab.music.accent,
+                        color: equalizerColor,
                         barCount: 4,
                         barHeight: 14
                     )
                     .frame(width: 18, height: 14)
-                } else if let countdown = calendar.nextEventCountdownShort {
+                } else if let countdown = visibleCalendarCountdown {
                     Circle()
                         .fill(countdown == "LIVE" ? Color.red : NotchTab.calendar.accent)
                         .frame(width: 5, height: 5)
@@ -241,7 +275,7 @@ struct NotchContainerView: View {
                     if media.isPlaying {
                         EqualizerBars(
                             isPlaying: true,
-                            color: media.artworkAccent ?? NotchTab.music.accent,
+                            color: equalizerColor,
                             barCount: 4,
                             barHeight: 11
                         )

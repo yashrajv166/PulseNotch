@@ -56,6 +56,7 @@ final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
 @MainActor
 final class NotchWindowController {
     let state: NotchState
+    let settings: AppSettings
     let media: MediaService
     let shelf: FileShelfService
     let clipboard: ClipboardService
@@ -73,6 +74,7 @@ final class NotchWindowController {
 
     init(
         state: NotchState,
+        settings: AppSettings,
         media: MediaService,
         shelf: FileShelfService,
         clipboard: ClipboardService,
@@ -81,6 +83,7 @@ final class NotchWindowController {
         calendar: CalendarService
     ) {
         self.state = state
+        self.settings = settings
         self.media = media
         self.shelf = shelf
         self.clipboard = clipboard
@@ -98,6 +101,7 @@ final class NotchWindowController {
 
         let rootView = NotchContainerView()
             .environmentObject(state)
+            .environmentObject(settings)
             .environmentObject(media)
             .environmentObject(shelf)
             .environmentObject(clipboard)
@@ -162,10 +166,13 @@ final class NotchWindowController {
 
     private func currentIslandSize() -> CGSize {
         if state.isExpanded {
-            return CGSize(width: NotchMetrics.expandedWidth, height: NotchMetrics.expandedHeight)
+            return CGSize(width: settings.sizePreset.width, height: settings.sizePreset.height)
         }
-        let showLeft = media.isPlaying || !media.trackTitle.isEmpty
-        let showRight = timer.isRunning || calendar.nextEventCountdownShort != nil || media.isPlaying
+        let hasMusic = settings.showMusicInCollapsed && (media.isPlaying || !media.trackTitle.isEmpty)
+        let hasTimer = settings.showTimerInCollapsed && timer.isRunning
+        let hasCalendar = settings.showCalendarInCollapsed && calendar.nextEventCountdownShort != nil
+        let showLeft = hasMusic
+        let showRight = hasTimer || hasCalendar || (settings.showMusicInCollapsed && media.isPlaying)
         let width = state.geometry.collapsedWidth(
             showingLeftEar: showLeft,
             showingRightEar: showRight
@@ -214,13 +221,13 @@ final class NotchWindowController {
             return event
         }
 
-        // Collapse on click outside the expanded notch (unless pinned)
+        // Collapse on click outside the expanded notch (unless pinned or disabled in Settings)
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown]
         ) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                if self.state.isExpanded && !self.state.isPinned {
+                if self.state.isExpanded && !self.state.isPinned && self.settings.clickOutsideToCollapse {
                     let point = NSEvent.mouseLocation
                     if !self.screenActiveRect().contains(point) {
                         self.state.collapse()

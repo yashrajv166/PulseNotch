@@ -13,11 +13,15 @@ final class NotchState: ObservableObject {
     @Published var geometry: ScreenGeometry
     @Published var selectedDisplayID: CGDirectDisplayID?
 
+    let settings: AppSettings
+
     private var hoverWorkItem: DispatchWorkItem?
     private var transitionWorkItem: DispatchWorkItem?
     private var lastDesiredExpanded: Bool = false
 
-    init() {
+    init(settings: AppSettings) {
+        self.settings = settings
+        self.activeTab = settings.defaultTab
         let screen = ScreenGeometry.preferredScreen()
         self.selectedDisplayID = screen?.displayID
         self.geometry = screen.map(ScreenGeometry.current(for:)) ?? ScreenGeometry(
@@ -149,7 +153,7 @@ final class NotchState: ObservableObject {
                 }
             }
             hoverWorkItem = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + NotchMetrics.expandDelay, execute: item)
+            DispatchQueue.main.asyncAfter(deadline: .now() + settings.expandDelay, execute: item)
         } else {
             guard isExpanded, !isPinned, !isDragTargeted else {
                 lastDesiredExpanded = isExpanded
@@ -166,7 +170,7 @@ final class NotchState: ObservableObject {
                 }
             }
             hoverWorkItem = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + NotchMetrics.collapseDelay, execute: item)
+            DispatchQueue.main.asyncAfter(deadline: .now() + settings.collapseDelay, execute: item)
         }
     }
 

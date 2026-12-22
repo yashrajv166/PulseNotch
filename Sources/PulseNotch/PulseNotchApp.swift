@@ -7,7 +7,10 @@ struct PulseNotchApp: App {
 
     var body: some Scene {
         Settings {
-            EmptyView()
+            SettingsView()
+                .environmentObject(appDelegate.settings)
+                .environmentObject(appDelegate.state)
+                .environmentObject(appDelegate.lockController)
         }
     }
 }
@@ -16,15 +19,17 @@ struct PulseNotchApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var windowController: NotchWindowController?
-    private var lockController: LockScreenController?
+    private var settingsWindow: NSWindow?
 
-    let state = NotchState()
+    let settings = AppSettings()
+    lazy var state = NotchState(settings: settings)
     let media = MediaService()
     let shelf = FileShelfService()
     let clipboard = ClipboardService()
     let stats = SystemStatsService()
     let timer = TimerService()
     let calendar = CalendarService()
+    lazy var lockController = LockScreenController(media: media, state: state, settings: settings)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Keep app out of the Dock even when run directly via `swift run`
@@ -34,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let controller = NotchWindowController(
             state: state,
+            settings: settings,
             media: media,
             shelf: shelf,
             clipboard: clipboard,
@@ -44,11 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.show()
         windowController = controller
 
-        lockController = LockScreenController(media: media, state: state)
+        // Eagerly initialize lock-screen notification listeners
+        _ = lockController
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        lockController?.tearDown()
+        lockController.tearDown()
         windowController?.tearDown()
     }
 
@@ -77,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pinItem.target = self
         menu.addItem(pinItem)
 
-        let lockTitle = (lockController?.isVisible == true) ? "Hide Lock Style Player" : "Lock Style Music Player"
+        let lockTitle = lockController.isVisible ? "Hide Lock Style Player" : "Lock Style Music Player"
         let lockItem = NSMenuItem(title: lockTitle, action: #selector(toggleLockPlayer), keyEquivalent: "")
         lockItem.target = self
         menu.addItem(lockItem)
@@ -113,9 +120,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
 
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
         let quitItem = NSMenuItem(title: "Quit PulseNotch", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
+    }
+
+    @objc private func openSettings() {
+        if let existing = settingsWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let hosting = NSHostingView(
+            rootView: SettingsView()
+                .environmentObject(settings)
+                .environmentObject(state)
+                .environmentObject(lockController)
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 610, height: 430),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "PulseNotch Settings"
+        window.contentView = hosting
+        window.isReleasedWhenClosed = false
+        window.center()
+        self.settingsWindow = window
+
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
     @objc private func toggleNotch() {
@@ -127,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleLockPlayer() {
-        lockController?.toggle()
+        lockController.toggle()
     }
 
     @objc private func selectTab(_ sender: NSMenuItem) {

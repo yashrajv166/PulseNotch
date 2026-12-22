@@ -11,13 +11,15 @@ final class LockScreenController: ObservableObject {
 
     private let media: MediaService
     private let state: NotchState
+    private let settings: AppSettings
     private var window: NSWindow?
     private var keyMonitor: Any?
     private var observers: [NSObjectProtocol] = []
 
-    init(media: MediaService, state: NotchState) {
+    init(media: MediaService, state: NotchState, settings: AppSettings) {
         self.media = media
         self.state = state
+        self.settings = settings
         registerLockObservers()
     }
 
@@ -52,7 +54,7 @@ final class LockScreenController: ObservableObject {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
 
-        let view = LockScreenPlayerView { [weak self] in
+        let view = LockScreenPlayerView(initialExpandedArtwork: settings.lockPlayerExpandArtwork) { [weak self] in
             self?.hide()
         }
         .environmentObject(media)
@@ -117,7 +119,7 @@ final class LockScreenController: ObservableObject {
         observers.append(
             dnc.addObserver(forName: NSNotification.Name("com.apple.screensaver.didstart"), object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in
-                    guard let self, self.media.isPlaying else { return }
+                    guard let self, self.settings.autoShowLockPlayer, self.media.isPlaying else { return }
                     self.show()
                 }
             }
@@ -136,7 +138,7 @@ final class LockScreenController: ObservableObject {
                 Task { @MainActor in
                     guard let self else { return }
                     self.state.collapse(force: true)
-                    if self.media.isPlaying {
+                    if self.settings.autoShowLockPlayer && self.media.isPlaying {
                         self.show()
                     }
                 }
